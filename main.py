@@ -1,6 +1,6 @@
 """64-Maze Blitz solver: exact shortest path (4-directional) per maze.
 
-Engines: extent-balanced bitset bidirectional BFS (four layers per
+Engines: extent-balanced bitset bidirectional BFS (eight layers per
 step, rows flipped toward the low bits, periodic re-pricing against
 the cell BFS with hand-over), flat bidirectional cell BFS for
 hand-overs, and unidirectional cell BFS for corridor mazes (junction
@@ -22,12 +22,11 @@ def _bitset_bidir(w, mask, s_bit, e_bit, cap, manhattan, open_cells, limbs):
     dilating just the frontier while skipping the unvisited-mask
     updates entirely. Eight layers per step; the meet is narrowed
     by scanning the step's balls from the first layer outward,
-    which yields the exact distance.
+    which yields the exact distance. The balls fa/fb themselves
+    are the visited sets, so no separate visited bitsets are kept.
     """
     fa = s_bit
     fb = e_bit
-    va = s_bit
-    vb = e_bit
     da = db = 0
     safe = manhattan - 1
     run = 0
