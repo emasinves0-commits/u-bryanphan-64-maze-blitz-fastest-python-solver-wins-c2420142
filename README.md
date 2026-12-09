@@ -10,17 +10,26 @@ bounty above. Python 3.13, standard library only.
 
 ## Approach
 
-Each maze is packed into a single Python integer — one bit per cell, with
-one spare wall bit between rows so a horizontal shift can never wrap into
-the neighbouring row. Shortest paths are found with a **bidirectional
-breadth-first search over bitsets**: one BFS layer is a few C-level bigint
-shifts and masks rather than a per-cell Python loop, and the smaller of the
-two frontiers is expanded each step. That keeps the visited area close to
-the meeting point on open grids, halves the layer count on long corridors,
-and decides pocket-unreachable mazes by exhausting the small pocket alone.
+Two engines, chosen per maze by shape:
 
-Parsing stays at C speed too: rows are translated to `0`/`1` bytes and read
-with `int(..., 2)`, and `S`/`E` are located with `bytes.find`.
+* **Bitset bidirectional BFS** for open grids, caves, rooms and random
+  walls. Each maze is packed into one Python integer — one bit per cell,
+  with one spare wall bit between rows so a horizontal shift can never
+  wrap into the neighbouring row. One BFS layer is a few C-level bigint
+  shifts and masks rather than a per-cell Python loop, and the two
+  frontiers alternate, so a start or exit shut in a small pocket is
+  decided by exhausting the pocket alone.
+* **Flat cell BFS** (bidirectional, wall-padded bytearray grid) for
+  corridor mazes — serpentines, spirals, perfect mazes — whose shortest
+  paths run thousands of steps: there a bitset layer still costs a
+  full-width bigint pass, while a cell BFS touches each corridor cell
+  once. A maze routes to the cell BFS when its junction cells (degree
+  ≥ 3, counted with bitset majority ops) are under a sixteenth of its
+  open cells, and a bitset search that passes its break-even layer
+  budget hands over to the cell BFS as a safety net.
+
+Parsing stays at C speed too: rows are translated to `0`/`1` bytes and
+read with `int(..., 2)`, and `S`/`E` are located with `bytes.find`.
 
 ## Run
 
