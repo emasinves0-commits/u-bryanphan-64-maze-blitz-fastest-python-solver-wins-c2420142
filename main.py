@@ -14,9 +14,20 @@ _TABLE = bytes.maketrans(b".#SE", b"1011")
 _DTABLE = bytes(bytearray(b"\x00" * 35 + b"\x01" + b"\x00" * 220))
 
 
-def _bitset_bidir(w, mask, fa, fb, cap, manhattan, open_cells, limbs):
-    ua = mask ^ fa
-    ub = mask ^ fb
+def _bitset_bidir(w, mask, s_bit, e_bit, cap, manhattan, open_cells, limbs):
+    """Bidirectional bitset BFS expanding visited balls.
+
+    Bigint op cost is driven by digit length (bit_length), not by
+    popcount, so dilating the whole visited ball costs the same as
+    dilating just the frontier while skipping the unvisited-mask
+    updates entirely. Eight layers per step; the meet is narrowed
+    by scanning the step's balls from the first layer outward,
+    which yields the exact distance.
+    """
+    fa = s_bit
+    fb = e_bit
+    va = s_bit
+    vb = e_bit
     da = db = 0
     safe = manhattan - 1
     run = 0
@@ -30,49 +41,77 @@ def _bitset_bidir(w, mask, fa, fb, cap, manhattan, open_cells, limbs):
     v_newer = 0
     while True:
         side = 0 if fa_bl <= fb_bl else 1
-        if run >= 99:
+        if run >= 50:
             side = 1 - last
         if side != last:
             run = 0
         last = side
         run += 1
         if side == 0:
-            da += 4
-            f1 = ((fa << 1) | (fa >> 1) | (fa << w) | (fa >> w)) & ua
-            f2 = ((f1 << 1) | (f1 >> 1) | (f1 << w) | (f1 >> w)) & ua
-            f3 = ((f2 << 1) | (f2 >> 1) | (f2 << w) | (f2 >> w)) & ua
-            fa = ((f3 << 1) | (f3 >> 1) | (f3 << w) | (f3 >> w)) & ua
-            comb = f1 | f2 | f3 | fa
-            if da + db > safe and comb & ub < comb:
-                c2 = f1 | f2
-                if c2 & ub < c2:
-                    return da + db - 3 if f1 & ub < f1 else da + db - 2
-                return da + db - 1 if f3 & ub < f3 else da + db
-            if not fa:
+            da += 8
+            f1 = ((fa << 1) | (fa >> 1) | (fa << w) | (fa >> w)) & mask
+            f2 = f1 | ((f1 << 1) | (f1 >> 1) | (f1 << w) | (f1 >> w)) & mask
+            f3 = f2 | ((f2 << 1) | (f2 >> 1) | (f2 << w) | (f2 >> w)) & mask
+            f4 = f3 | ((f3 << 1) | (f3 >> 1) | (f3 << w) | (f3 >> w)) & mask
+            f5 = f4 | ((f4 << 1) | (f4 >> 1) | (f4 << w) | (f4 >> w)) & mask
+            f6 = f5 | ((f5 << 1) | (f5 >> 1) | (f5 << w) | (f5 >> w)) & mask
+            f7 = f6 | ((f6 << 1) | (f6 >> 1) | (f6 << w) | (f6 >> w)) & mask
+            fa = f7 | ((f7 << 1) | (f7 >> 1) | (f7 << w) | (f7 >> w)) & mask
+            if da + db > safe and fa & fb:
+                base = da + db - 8
+                if f1 & fb:
+                    return base + 1
+                if f2 & fb:
+                    return base + 2
+                if f3 & fb:
+                    return base + 3
+                if f4 & fb:
+                    return base + 4
+                if f5 & fb:
+                    return base + 5
+                if f6 & fb:
+                    return base + 6
+                if f7 & fb:
+                    return base + 7
+                return base + 8
+            if fa == f7:
                 return -1
-            ua ^= comb
             fa_bl = fa.bit_length()
         else:
-            db += 4
-            f1 = ((fb << 1) | (fb >> 1) | (fb << w) | (fb >> w)) & ub
-            f2 = ((f1 << 1) | (f1 >> 1) | (f1 << w) | (f1 >> w)) & ub
-            f3 = ((f2 << 1) | (f2 >> 1) | (f2 << w) | (f2 >> w)) & ub
-            fb = ((f3 << 1) | (f3 >> 1) | (f3 << w) | (f3 >> w)) & ub
-            comb = f1 | f2 | f3 | fb
-            if da + db > safe and comb & ua < comb:
-                c2 = f1 | f2
-                if c2 & ua < c2:
-                    return da + db - 3 if f1 & ua < f1 else da + db - 2
-                return da + db - 1 if f3 & ua < f3 else da + db
-            if not fb:
+            db += 8
+            f1 = ((fb << 1) | (fb >> 1) | (fb << w) | (fb >> w)) & mask
+            f2 = f1 | ((f1 << 1) | (f1 >> 1) | (f1 << w) | (f1 >> w)) & mask
+            f3 = f2 | ((f2 << 1) | (f2 >> 1) | (f2 << w) | (f2 >> w)) & mask
+            f4 = f3 | ((f3 << 1) | (f3 >> 1) | (f3 << w) | (f3 >> w)) & mask
+            f5 = f4 | ((f4 << 1) | (f4 >> 1) | (f4 << w) | (f4 >> w)) & mask
+            f6 = f5 | ((f5 << 1) | (f5 >> 1) | (f5 << w) | (f5 >> w)) & mask
+            f7 = f6 | ((f6 << 1) | (f6 >> 1) | (f6 << w) | (f6 >> w)) & mask
+            fb = f7 | ((f7 << 1) | (f7 >> 1) | (f7 << w) | (f7 >> w)) & mask
+            if da + db > safe and fb & fa:
+                base = da + db - 8
+                if f1 & fa:
+                    return base + 1
+                if f2 & fa:
+                    return base + 2
+                if f3 & fa:
+                    return base + 3
+                if f4 & fa:
+                    return base + 4
+                if f5 & fa:
+                    return base + 5
+                if f6 & fa:
+                    return base + 6
+                if f7 & fa:
+                    return base + 7
+                return base + 8
+            if fb == f7:
                 return -1
-            ub ^= comb
             fb_bl = fb.bit_length()
-        layers += 4
-        if layers == next_check:
+        layers += 8
+        if layers >= next_check:
             if layers >= cap:
-                return None
-            visited = 2 * open_cells - ua.bit_count() - ub.bit_count()
+                return ("CAP",)
+            visited = fa.bit_count() + fb.bit_count()
             if layers >= 48:
                 growth = visited - v_older
                 if growth > 0 and visited > 0:
@@ -83,13 +122,11 @@ def _bitset_bidir(w, mask, fa, fb, cap, manhattan, open_cells, limbs):
                     if flat_visited > open_cells:
                         flat_visited = open_cells
                     if remaining * limbs * 6 > flat_visited * 300:
-                        return None
+                        return ("HO", remaining, flat_visited)
             v_oldest = v_older
             v_older = v_newer
             v_newer = visited
             next_check = layers + 16
-        elif layers >= cap:
-            return None
 
 
 def _flat_grid(rows, r, c):
@@ -100,84 +137,84 @@ def _flat_grid(rows, r, c):
 
 
 def _flat_bidir(rows, r, c):
+    # d: 0 open, 1 wall, 2 visited by A, 4 visited by B. Expanding
+    # one layer at a time, the first touch gives da + db exactly.
     w, grid, d = _flat_grid(rows, r, c)
     start = grid.find(b"S")
     exit_ = grid.find(b"E")
     d[start] = 2
-    d[exit_] = -2
+    d[exit_] = 4
     fa = [start]
     fb = [exit_]
     da = db = 0
     while fa and fb:
         if len(fa) <= len(fb):
             da += 1
-            nv = da + 2
             nf = []
             ap = nf.append
             for cur in fa:
                 nb = cur - 1
                 v = d[nb]
                 if not v:
-                    d[nb] = nv
+                    d[nb] = 2
                     ap(nb)
-                elif v < 0:
-                    return da - v - 2
+                elif v == 4:
+                    return da + db
                 nb = cur + 1
                 v = d[nb]
                 if not v:
-                    d[nb] = nv
+                    d[nb] = 2
                     ap(nb)
-                elif v < 0:
-                    return da - v - 2
+                elif v == 4:
+                    return da + db
                 nb = cur - w
                 v = d[nb]
                 if not v:
-                    d[nb] = nv
+                    d[nb] = 2
                     ap(nb)
-                elif v < 0:
-                    return da - v - 2
+                elif v == 4:
+                    return da + db
                 nb = cur + w
                 v = d[nb]
                 if not v:
-                    d[nb] = nv
+                    d[nb] = 2
                     ap(nb)
-                elif v < 0:
-                    return da - v - 2
+                elif v == 4:
+                    return da + db
             fa = nf
         else:
             db += 1
-            nv = -db - 2
             nf = []
             ap = nf.append
             for cur in fb:
                 nb = cur - 1
                 v = d[nb]
                 if not v:
-                    d[nb] = nv
+                    d[nb] = 4
                     ap(nb)
-                elif v > 1:
-                    return db + v - 2
+                elif v == 2:
+                    return da + db
                 nb = cur + 1
                 v = d[nb]
                 if not v:
-                    d[nb] = nv
+                    d[nb] = 4
                     ap(nb)
-                elif v > 1:
-                    return db + v - 2
+                elif v == 2:
+                    return da + db
                 nb = cur - w
                 v = d[nb]
                 if not v:
-                    d[nb] = nv
+                    d[nb] = 4
                     ap(nb)
-                elif v > 1:
-                    return db + v - 2
+                elif v == 2:
+                    return da + db
                 nb = cur + w
                 v = d[nb]
                 if not v:
-                    d[nb] = nv
+                    d[nb] = 4
                     ap(nb)
-                elif v > 1:
-                    return db + v - 2
+                elif v == 2:
+                    return da + db
             fb = nf
     return -1
 
@@ -216,11 +253,128 @@ def _flat_uni(rows, r, c):
     return -1
 
 
-def solve_one(toks, i):
-    r = int(toks[i])
-    c = int(toks[i + 1])
-    i += 2
-    rows = toks[i:i + r]
+def _compressed(w, mask, jm, jc, r, c, srow, erow, sc, ec, flip, rows):
+    """Bidirectional lazy Dijkstra over the corridor-compressed graph.
+
+    Nodes are S, E and junction cells (from the precomputed
+    junction mask jm); degree-2 chains become weighted edges
+    discovered by walking them on demand from either side. Walked
+    chain cells are marked so each chain is walked at most once;
+    dead ends are discarded. The walk tries the straight
+    direction first and measures chain length per straight
+    segment, so a corridor cell costs only a few grid lookups.
+    The search stops when the two heap tops sum to at least the
+    best complete path found through a shared node.
+    """
+    import heapq
+
+    if flip:
+        layout = b"#".join(row[::-1] for row in rows)
+    else:
+        layout = b"#".join(row[::-1] for row in rows[::-1])
+    d = list((b"#" * w + layout + b"#" * w).translate(_DTABLE))
+    jmb = bytearray(len(d))
+    m = jm
+    while m:
+        lsb = m & -m
+        jmb[lsb.bit_length() - 1 + w] = 1
+        m ^= lsb
+    start = (srow + 1) * w + (c - 1 - sc)
+    exit_ = (erow + 1) * w + (c - 1 - ec)
+    d[start] = 3
+    d[exit_] = 4
+    jmb[start] = 1
+    n = len(d)
+    dist_a = [-1] * n
+    dist_b = [-1] * n
+    dist_a[start] = 0
+    dist_b[exit_] = 0
+    heap_a = [start]
+    heap_b = [exit_]
+    push = heapq.heappush
+    pop = heapq.heappop
+    mu = -1
+    while heap_a and heap_b:
+        if mu >= 0 and heap_a[0] // n + heap_b[0] // n >= mu:
+            return mu
+        if heap_a[0] <= heap_b[0]:
+            heap, dist, other = heap_a, dist_a, dist_b
+        else:
+            heap, dist, other = heap_b, dist_b, dist_a
+        du, u = divmod(pop(heap), n)
+        if du != dist[u]:
+            continue
+        if other[u] >= 0:
+            cand = du + other[u]
+            if mu < 0 or cand < mu:
+                mu = cand
+        for dir0 in (-1, 1, -w, w):
+            nb = u + dir0
+            v_nb = d[nb]
+            if v_nb == 1 or v_nb == 2:
+                continue
+            cur = nb
+            dir_ = dir0
+            length = 1
+            seg = cur
+            while True:
+                v = d[cur]
+                if v == 4 or jmb[cur]:
+                    if dir_ == 1 or dir_ == -1:
+                        length += cur - seg if cur >= seg else seg - cur
+                    else:
+                        length += (cur - seg) // w if cur >= seg else (seg - cur) // w
+                    if v != 4:
+                        d[cur] = 3
+                    v = cur
+                    break
+                d[cur] = 2
+                v = d[cur + dir_]
+                if v in (0, 3, 4):
+                    cur += dir_
+                    continue
+                if dir_ == 1 or dir_ == -1:
+                    length += cur - seg if cur >= seg else seg - cur
+                    side1 = cur - w
+                    side2 = cur + w
+                else:
+                    length += (cur - seg) // w if cur >= seg else (seg - cur) // w
+                    side1 = cur - 1
+                    side2 = cur + 1
+                v1 = d[side1]
+                if v1 in (0, 3, 4):
+                    dir_ = side1 - cur
+                    cur = side1
+                    seg = cur
+                    length += 1
+                    continue
+                v2 = d[side2]
+                if v2 in (0, 3, 4):
+                    dir_ = side2 - cur
+                    cur = side2
+                    seg = cur
+                    length += 1
+                    continue
+                v = -1
+                break
+            if v >= 0:
+                nd = du + length
+                if dist[v] < 0 or nd < dist[v]:
+                    dist[v] = nd
+                    push(heap, nd * n + v)
+                if other[v] >= 0:
+                    cand = nd + other[v]
+                    if mu < 0 or cand < mu:
+                        mu = cand
+    return mu
+
+
+def solve_one(lines, i):
+    rc = lines[i].split()
+    r = int(rc[0])
+    c = int(rc[1])
+    i += 1
+    rows = lines[i:i + r]
     i += r
     w = c + 1
     blob = b"0".join(rows)
@@ -231,24 +385,40 @@ def solve_one(toks, i):
         return 1, i
     if sr + er < r - 1:
         mask = int(b"0".join(rows[::-1]).translate(_TABLE), 2)
-        s_bit = 1 << (sr * w + (c - 1 - sc))
-        e_bit = 1 << (er * w + (c - 1 - ec))
+        srow, erow = sr, er
     else:
         mask = int(blob.translate(_TABLE), 2)
-        s_bit = 1 << ((r - 1 - sr) * w + (c - 1 - sc))
-        e_bit = 1 << ((r - 1 - er) * w + (c - 1 - ec))
+        srow, erow = r - 1 - sr, r - 1 - er
+    s_bit = 1 << (srow * w + (c - 1 - sc))
+    e_bit = 1 << (erow * w + (c - 1 - ec))
     open_cells = mask.bit_count()
+    jc = -1
     if open_cells > 500 and open_cells * 10 < r * c * 7:
         a = (mask >> 1) & mask
         b = (mask << 1) & mask
         d = (mask >> w) & mask
         e = (mask << w) & mask
-        if ((a & b & (d | e)) | (d & e & (a | b))).bit_count() * 10 < open_cells:
+        jm = (a & b & (d | e)) | (d & e & (a | b))
+        jc = jm.bit_count()
+        if jc * 10 < open_cells:
+            if open_cells > 1500 and manhattan > 100:
+                return _compressed(w, mask, jm, jc, r, c, srow, erow, sc, ec, sr + er < r - 1, rows), i
             return _flat_uni(rows, r, c), i
     limbs = (r * w) // 30 + 1
-    cap = open_cells * 28 // limbs
+    cap = open_cells * 40 // limbs
     ans = _bitset_bidir(w, mask, s_bit, e_bit, cap, manhattan, open_cells, limbs)
-    if ans is None:
+    if isinstance(ans, tuple):
+        use_comp = False
+        if 0 <= jc and open_cells > 1500:
+            if ans[0] == "CAP":
+                use_comp = jc * 20 < open_cells * 7
+            else:
+                _, remaining, flat_visited = ans
+                comp_est = flat_visited * 115 + (jc * flat_visited // open_cells) * 300
+                bitset_est = remaining * (350 + limbs * 36 // 10)
+                use_comp = comp_est * 20 < bitset_est * 17 and comp_est < flat_visited * 140
+        if use_comp:
+            return _compressed(w, mask, jm, jc, r, c, srow, erow, sc, ec, sr + er < r - 1, rows), i
         return _flat_bidir(rows, r, c), i
     return ans, i
 
@@ -269,12 +439,14 @@ def main():
         out_path = None
     if data[:3] == b"\xef\xbb\xbf":
         data = data[3:]
-    toks = data.split()
-    total = int(toks[0])
+    if b"\r" in data:
+        data = data.replace(b"\r\n", b"\n")
+    lines = data.split(b"\n")
+    total = int(lines[0])
     idx = 1
     answers = []
     for _ in range(total):
-        ans, idx = solve_one(toks, idx)
+        ans, idx = solve_one(lines, idx)
         answers.append(str(ans))
     text = "\n".join(answers) + "\n"
     if out_path is not None:
