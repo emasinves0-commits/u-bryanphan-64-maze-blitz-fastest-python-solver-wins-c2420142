@@ -368,6 +368,28 @@ def _compressed(w, mask, jm, jc, r, c, srow, erow, sc, ec, flip, rows):
     return mu
 
 
+def _line_scan(rows, r, c, sr, sc, er, ec):
+    """Exact answer for a one-row or one-column maze.
+
+    With a single row (or a single column) there is exactly one
+    candidate route: walk straight from S to E. The distance is
+    the gap between the two cells when every cell in between is
+    open, and -1 as soon as one wall blocks the corridor, since
+    no detour exists in a straight line. Scanning the slice
+    directly avoids building any bitset or grid structure.
+    """
+    if r == 1:
+        lo, hi = (sc, ec) if sc < ec else (ec, sc)
+        if b"#" in rows[0][lo:hi + 1]:
+            return -1
+        return hi - lo
+    lo, hi = (sr, er) if sr < er else (er, sr)
+    for k in range(lo, hi + 1):
+        if rows[k][0:1] == b"#":
+            return -1
+    return hi - lo
+
+
 def solve_one(lines, i):
     rc = lines[i].split()
     r = int(rc[0])
@@ -380,6 +402,8 @@ def solve_one(lines, i):
     sr, sc = divmod(blob.find(b"S"), w)
     er, ec = divmod(blob.find(b"E"), w)
     manhattan = abs(sr - er) + abs(sc - ec)
+    if r == 1 or c == 1:
+        return _line_scan(rows, r, c, sr, sc, er, ec), i
     if manhattan == 1:
         return 1, i
     if sr + er < r - 1:
@@ -391,6 +415,31 @@ def solve_one(lines, i):
     s_bit = 1 << (srow * w + (c - 1 - sc))
     e_bit = 1 << (erow * w + (c - 1 - ec))
     open_cells = mask.bit_count()
+    if open_cells <= 64:
+        # Tiny maze: a plain deque BFS over the raw rows beats
+        # every engine's setup cost (junction pricing, bitset
+        # limbs, hand-over checks), and with at most 64 open
+        # cells the frontier can never grow large.
+        from collections import deque
+
+        dist = [-1] * (r * c)
+        start = sr * c + sc
+        goal = er * c + ec
+        dist[start] = 0
+        queue = deque([start])
+        while queue:
+            cur = queue.popleft()
+            if cur == goal:
+                break
+            cr, cc = divmod(cur, c)
+            nd = dist[cur] + 1
+            for nr, nc in ((cr - 1, cc), (cr + 1, cc), (cr, cc - 1), (cr, cc + 1)):
+                if 0 <= nr < r and 0 <= nc < c and rows[nr][nc:nc + 1] != b"#":
+                    nxt = nr * c + nc
+                    if dist[nxt] < 0:
+                        dist[nxt] = nd
+                        queue.append(nxt)
+        return dist[goal], i
     jc = -1
     if open_cells > 500 and open_cells * 10 < r * c * 7:
         a = (mask >> 1) & mask
